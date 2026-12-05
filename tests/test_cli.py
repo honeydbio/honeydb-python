@@ -165,6 +165,13 @@ def test_ipinfo_source(requests_mock):
     assert m.last_request.path == "/api/ipinfo/tor/1.2.3.4"
 
 
+def test_ipinfo_rejects_retired_threatfox_source(requests_mock):
+    with pytest.raises(SystemExit) as excinfo:
+        run(["ipinfo", "1.2.3.4", "--source", "threatfox"])
+    assert excinfo.value.code == 2
+    assert requests_mock.called is False
+
+
 def test_datacenter(requests_mock):
     m = requests_mock.get(f"{BASE}/datacenter/aws", json=[])
     run(["datacenter", "aws"])
