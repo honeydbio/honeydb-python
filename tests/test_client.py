@@ -7,6 +7,7 @@ import pytest
 from honeydb import (
     ASN_RISK_SCANNERS,
     BAD_HOSTS_FORMATS,
+    IPINFO_SOURCES,
     Client,
     HoneyDBAuthError,
     HoneyDBError,
@@ -108,6 +109,31 @@ def test_ipinfo_source_valid(client, requests_mock):
 def test_ipinfo_source_invalid(client):
     with pytest.raises(ValueError, match="Unknown ipinfo source"):
         client.ipinfo_source("nope", "1.2.3.4")
+
+
+def test_retired_threat_lists_not_in_ipinfo_sources():
+    assert "threatfox" not in IPINFO_SOURCES
+
+
+@pytest.mark.parametrize("source", ["threatfox", "url-haus", "url_haus"])
+def test_ipinfo_source_rejects_retired_lists(client, requests_mock, source):
+    with pytest.raises(ValueError, match="Unknown ipinfo source"):
+        client.ipinfo_source(source, "1.2.3.4")
+    assert requests_mock.called is False
+
+
+def test_retired_list_410_raises_honeydb_error(client, requests_mock):
+    """Retired lists answer 410; it surfaces as HoneyDBError, with no retries."""
+    body = (
+        "This threat list was retired on 2026-12-02; "
+        "its upstream feed is no longer available."
+    )
+    m = requests_mock.get(f"{BASE}/ipinfo/tor/1.2.3.4", status_code=410, text=body)
+    with pytest.raises(HoneyDBError) as excinfo:
+        client.ipinfo_source("tor", "1.2.3.4")
+    assert excinfo.value.status_code == 410
+    assert "retired on 2026-12-02" in excinfo.value.response
+    assert m.call_count == 1
 
 
 def test_datacenter_subpath(client, requests_mock):

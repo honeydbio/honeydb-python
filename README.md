@@ -111,7 +111,7 @@ stderr with a non-zero exit code.
 | `datacenter <provider>` | Cloud/datacenter IP ranges (does not count against monthly limits). |
 
 `ipinfo --source` values: `bogon`, `tor`, `sansip`, `ciarmy`, `et-compromised`,
-`project-honeypot`, `pallebone`, `threatfox`, `blocklist_net_ua`.
+`project-honeypot`, `pallebone`, `blocklist_net_ua`.
 
 `asn-risk --scanners` values: `exclude`, `only`, `include`. Known internet scanners
 are excluded from the ranking and reported separately as benign activity: `only`

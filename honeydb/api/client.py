@@ -46,7 +46,6 @@ IPINFO_SOURCES: tuple[str, ...] = (
     "et-compromised",
     "project-honeypot",
     "pallebone",
-    "threatfox",
     "blocklist_net_ua",
 )
 
