@@ -33,11 +33,10 @@ def main() -> None:
             out(honeydb.ip("8.8.8.8"))
 
             # Check an IP against known IP lists.
-            out(honeydb.ipinfo("8.8.8.8"))
-            out(honeydb.ipinfo_source("tor", "8.8.8.8"))
+            out(honeydb.ip_threatinfo("8.8.8.8"))
 
-            # Network info lookups count against your monthly limit.
-            out(honeydb.netinfo_as_name(15169))
+            # The organization behind an AS number.
+            out(honeydb.asn(15169))
 
             # The monthly ASN risk report. Always pass a limit interactively:
             # the uncapped report is ~600 KB of JSON. An empty list means no

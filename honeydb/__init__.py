@@ -8,7 +8,6 @@ from honeydb.api.client import (
     BAD_HOSTS_FORMATS,
     BAD_HOSTS_TESTNET,
     DATACENTER_PROVIDERS,
-    IPINFO_SOURCES,
     Client,
 )
 from honeydb.exceptions import (
@@ -26,7 +25,6 @@ __all__ = [
     "BAD_HOSTS_FORMATS",
     "BAD_HOSTS_TESTNET",
     "DATACENTER_PROVIDERS",
-    "IPINFO_SOURCES",
     "HoneyDBError",
     "HoneyDBAuthError",
     "HoneyDBNotFoundError",
