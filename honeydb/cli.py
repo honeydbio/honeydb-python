@@ -82,6 +82,7 @@ def _cmd_ip(client: Client, args: argparse.Namespace) -> Any:
         "scanner": client.ip_internet_scanner,
         "history": client.ip_history,
         "cve": client.ip_cve,
+        "captured-files": client.ip_captured_files,
     }
     if args.view:
         return dispatch[args.view](args.ip_address)
@@ -116,6 +117,28 @@ def _cmd_cve(client: Client, args: argparse.Namespace) -> Any:
 
 def _cmd_cve_ip(client: Client, args: argparse.Namespace) -> Any:
     return client.cve_ip(args.ip_address)
+
+
+def _cmd_cve_report(client: Client, args: argparse.Namespace) -> Any:
+    return client.cve_report(period=args.period, limit=args.limit)
+
+
+def _cmd_domains(client: Client, args: argparse.Namespace) -> Any:
+    if args.domain is not None:
+        return client.domain(args.domain)
+    if args.view == "index":
+        return client.domains_index()
+    if args.view == "root-domains":
+        return client.domains_root_domains()
+    return client.domains()
+
+
+def _cmd_captured_files(client: Client, args: argparse.Namespace) -> Any:
+    if args.day is not None:
+        return client.captured_files_daily(args.day)
+    if args.sha256 is not None:
+        return client.captured_files_sample(args.sha256)
+    return client.captured_files()
 
 
 def _cmd_sensor_data(client: Client, args: argparse.Namespace) -> Any:
@@ -276,6 +299,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("scanner", "--scanner"),
         ("history", "--history"),
         ("cve", "--cve"),
+        ("captured-files", "--captured-files"),
     ):
         view.add_argument(
             flag,
@@ -351,6 +375,46 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("cve-ip", help="Get CVE history for an IP.")
     p.add_argument("ip_address", help="IP address to look up.")
     p.set_defaults(func=_cmd_cve_ip)
+
+    # cve-report
+    p = add("cve-report", help="Get the monthly CVE Exploitation Report.")
+    p.add_argument("--period", help="Report month as YYYY-MM (default: latest).")
+    p.add_argument(
+        "--limit", help="Maximum number of CVE rows: 1-99999 or 'all' (default: all)."
+    )
+    p.set_defaults(func=_cmd_cve_report)
+
+    # domains
+    p = add("domains", help="Get domains seen in honeypot traffic (beta).")
+    which = p.add_mutually_exclusive_group()
+    which.add_argument(
+        "domain", nargs="?", help="Return the activity history of this domain."
+    )
+    which.add_argument(
+        "--index",
+        dest="view",
+        action="store_const",
+        const="index",
+        help="Return first/last seen, services and counts for each domain.",
+    )
+    which.add_argument(
+        "--root-domains",
+        dest="view",
+        action="store_const",
+        const="root-domains",
+        help="Return only the unique root domains.",
+    )
+    p.set_defaults(func=_cmd_domains, view=None)
+
+    # captured-files
+    p = add(
+        "captured-files",
+        help="Get metadata on files attackers delivered to the sensors.",
+    )
+    which = p.add_mutually_exclusive_group()
+    which.add_argument("--day", help="List the captures of one UTC day (YYYY-MM-DD).")
+    which.add_argument("--sha256", help="Get the details of one file.")
+    p.set_defaults(func=_cmd_captured_files)
 
     # sensor-data
     p = add("sensor-data", help="Get your sensor event data for a date.")

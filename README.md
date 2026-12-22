@@ -73,6 +73,18 @@ honeydb asn-risk --scanners only --pretty
 # Check an IP against known threat lists
 honeydb ip 185.220.101.1 --threatinfo
 
+# The monthly CVE Exploitation Report (pass --limit; the full report is large)
+honeydb cve-report --limit 25 --pretty
+
+# Domains seen in honeypot traffic, and one domain's history
+honeydb domains --root-domains
+honeydb domains example.com
+
+# Files attackers delivered to the sensors (metadata only)
+honeydb captured-files --pretty
+honeydb captured-files --day 2026-12-13
+honeydb ip 203.0.113.10 --captured-files
+
 # Cloud/datacenter IP ranges (does not count against monthly limits)
 honeydb datacenter aws
 
@@ -95,13 +107,16 @@ stderr with a non-zero exit code.
 | Command | Description |
 | --- | --- |
 | `bad-hosts [--service S] [--mydata] [--format json\|csv] [--testnet exclude\|include]` | Bad hosts (last 24h), optionally by service or as CSV. |
-| `ip <ip> [--geo\|--netinfo\|--threatinfo\|--scanner\|--history\|--cve]` | IP context, or a single view. |
+| `ip <ip> [--geo\|--netinfo\|--threatinfo\|--scanner\|--history\|--cve\|--captured-files]` | IP context, or a single view. |
 | `ip-cidr <cidr>` | All IP addresses within a network range. |
 | `asn <n> [--prefixes\|--risk]` | ASN organization info, its prefixes, or its risk history and known-scanner status. |
 | `asn-risk [--period YYYY-MM] [--limit N\|all] [--scanners S]` | The monthly ASN risk report: the ranking, or the separate known-scanner report. |
 | `asns [--days 1\|7]` | ASNs seen in the last 1 (default) or 7 days. |
 | `cve <cve>` | IP history for a CVE. |
 | `cve-ip <ip>` | CVE history for an IP. |
+| `cve-report [--period YYYY-MM] [--limit N\|all]` | The monthly CVE Exploitation Report. |
+| `domains [<domain>\|--index\|--root-domains]` | Domains seen in honeypot traffic (beta), or one domain's history. |
+| `captured-files [--day YYYY-MM-DD\|--sha256 H]` | Files delivered to the sensors: a summary, one day, or one file. |
 | `sensor-data --date D [--from-id ID] [--count] [--all]` | Your sensor event data for a date. |
 | `services` | Emulated services (last 24h). |
 | `stats --year Y --month M` | Summary stats for a year/month. |
@@ -124,6 +139,9 @@ By default the API leaves out addresses in the RFC 5737 documentation blocks (TE
 `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), which cannot appear on the public
 internet. `bad-hosts --testnet include` keeps them. It works with `--service`,
 `--mydata` and `--format`.
+
+`captured-files` returns metadata only, never file contents. File names, usernames and URLs
+were chosen by attackers: treat them as untrusted text, and don't open the URLs.
 
 `datacenter` providers: `aws`, `azure`, `azure/china`, `azure/germany`, `azure/gov`,
 `cloudflare`, `gcp`, `ibm`, `oracle`.
@@ -357,10 +375,13 @@ The `Client` exposes one method per endpoint, grouped below.
 - **Bad hosts:** `bad_hosts(mydata=False, *, format=None, testnet=None)`,
   `bad_hosts_by_service(service, mydata=False, *, testnet=None)`
 - **IP context:** `ip(ip)`, `ip_geo(ip)`, `ip_netinfo(ip)`, `ip_threatinfo(ip)`,
-  `ip_internet_scanner(ip)`, `ip_history(ip)`, `ip_cve(ip)`, `ip_cidr(cidr)`
+  `ip_internet_scanner(ip)`, `ip_history(ip)`, `ip_cve(ip)`, `ip_cidr(cidr)`,
+  `ip_captured_files(ip)`
 - **ASN:** `asn(n)`, `asn_prefixes(n)`, `asn_risk(period=None, limit=None, scanners=None)`,
   `asn_risk_history(n)`, `asns()`, `asns_7d()`
-- **CVE:** `cve(cve)`, `cve_ip(ip)`
+- **CVE:** `cve(cve)`, `cve_ip(ip)`, `cve_report(period=None, limit=None)`
+- **Domains (beta):** `domains()`, `domains_index()`, `domains_root_domains()`, `domain(domain)`
+- **Captured files:** `captured_files()`, `captured_files_daily(day)`, `captured_files_sample(sha256)`
 - **Sensor data:** `sensor_data(date, from_id=None, mydata=True)`, `sensor_data_count(date, mydata=True)`
 - **Services / stats:** `services()`, `stats(year, month)`
 - **Monitors:** `monitors()`, `create_monitors(list)`, `delete_monitors(ids)`,

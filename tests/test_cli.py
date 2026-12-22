@@ -337,3 +337,61 @@ def test_bad_hosts_help_lists_testnet(capsys):
         cli.main(["bad-hosts", "--help"])
     assert info.value.code == 0
     assert "--testnet" in capsys.readouterr().out
+
+
+# -- cve-report, domains, captured-files -------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("argv", "path", "query"),
+    [
+        (["cve-report"], "/cve-report", ""),
+        (["cve-report", "--period", "2026-10"], "/cve-report", "period=2026-10"),
+        (["cve-report", "--limit", "all"], "/cve-report", "limit=all"),
+        (["domains"], "/domains", ""),
+        (["domains", "--index"], "/domains/index", ""),
+        (["domains", "--root-domains"], "/domains/root-domains", ""),
+        (["domains", "example.com"], "/domains/example.com", ""),
+        (["captured-files"], "/captured-files", ""),
+        (
+            ["captured-files", "--day", "2026-12-13"],
+            "/captured-files/daily/2026-12-13",
+            "",
+        ),
+        (
+            ["captured-files", "--sha256", "ab" * 32],
+            f"/captured-files/sample/{'ab' * 32}",
+            "",
+        ),
+        (["ip", "1.2.3.4", "--captured-files"], "/ip/1.2.3.4/captured-files", ""),
+    ],
+)
+def test_new_commands_request(capsys, requests_mock, argv, path, query):
+    m = requests_mock.get(f"{BASE}{path}", json=[])
+    assert run(argv) == 0
+    assert m.last_request.path == f"/api{path}"
+    assert m.last_request.query == query
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["domains", "example.com", "--index"],
+        ["domains", "--index", "--root-domains"],
+        ["captured-files", "--day", "2026-12-13", "--sha256", "ab" * 32],
+    ],
+)
+def test_new_commands_exclusive_options_exit_2(requests_mock, argv):
+    with pytest.raises(SystemExit) as info:
+        run(argv)
+    assert info.value.code == 2
+    assert requests_mock.called is False
+
+
+@pytest.mark.parametrize(
+    "argv", [["domains", ""], ["domains", ".."], ["captured-files", "--day", ""]]
+)
+def test_new_commands_bad_value_returns_1(capsys, requests_mock, argv):
+    assert run(argv) == 1
+    assert "error: Invalid" in capsys.readouterr().err
+    assert requests_mock.called is False

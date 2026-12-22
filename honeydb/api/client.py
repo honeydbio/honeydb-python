@@ -7,6 +7,8 @@ retries on transient failures.
 
 from __future__ import annotations
 
+import datetime
+import ipaddress
 import re
 from typing import Any
 from urllib.parse import quote
@@ -180,6 +182,61 @@ def _validate_testnet(testnet: str | None) -> str | None:
             f"expected one of {', '.join(BAD_HOSTS_TESTNET)}"
         )
     return testnet
+
+
+# The API's own rule for ``/domains/<domain>``: two or more labels, so neither
+# ``..`` nor the sibling routes ``index`` and ``root-domains`` can match.
+_DOMAIN_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+_DOMAIN_RE = re.compile(rf"{_DOMAIN_LABEL}(?:\.{_DOMAIN_LABEL})+\.?\Z")
+_DOMAIN_MAX = 253
+_DAY_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+_SHA256_RE = re.compile(r"[0-9A-Fa-f]{64}\Z")
+
+
+def _validate_domain(domain: str) -> str:
+    """Return ``domain`` unchanged, or raise ``ValueError``."""
+    if (
+        not isinstance(domain, str)
+        or len(domain.rstrip(".")) > _DOMAIN_MAX
+        or not _DOMAIN_RE.match(domain)
+    ):
+        raise ValueError(
+            f"Invalid domain {domain!r}; expected a name such as 'example.com'"
+        )
+    return domain
+
+
+def _validate_day(day: str) -> str:
+    """Return ``day`` unchanged if it is a real ``YYYY-MM-DD`` date."""
+    if isinstance(day, str) and _DAY_RE.match(day):
+        try:
+            datetime.date.fromisoformat(day)
+        except ValueError:
+            pass
+        else:
+            return day
+    raise ValueError(
+        f"Invalid day {day!r}; expected a real date as YYYY-MM-DD, e.g. '2026-12-13'"
+    )
+
+
+def _validate_sha256(sha256: str) -> str:
+    """Return ``sha256`` in lowercase, or raise ``ValueError``."""
+    if not isinstance(sha256, str) or not _SHA256_RE.match(sha256):
+        raise ValueError(
+            f"Invalid SHA-256 {sha256!r}; expected 64 hexadecimal characters"
+        )
+    return sha256.lower()
+
+
+def _validate_ipv4(ip_address: str) -> str:
+    """Return ``ip_address`` unchanged if it is a dotted-quad IPv4 address."""
+    if isinstance(ip_address, str):
+        try:
+            return str(ipaddress.IPv4Address(ip_address))
+        except ValueError:
+            pass
+    raise ValueError(f"Invalid IPv4 address {ip_address!r}")
 
 
 def _parse_retry_after(value: str | None) -> float | None:
@@ -492,6 +549,17 @@ class Client:
         """Return CVEs observed from an IP."""
         return self._request("GET", f"/ip/{self._seg(ip_address)}/cve")
 
+    def ip_captured_files(self, ip_address: str) -> JSON:
+        """Return the files an IPv4 address delivered to HoneyDB sensors.
+
+        Returns an empty list when it delivered none. See
+        :meth:`captured_files` for how to treat the data.
+
+        Raises:
+            ValueError: If ``ip_address`` is not an IPv4 address.
+        """
+        return self._request("GET", f"/ip/{_validate_ipv4(ip_address)}/captured-files")
+
     def ip_cidr(self, cidr: str) -> JSON:
         """Return all IP addresses within a network range (CIDR)."""
         return self._request("GET", f"/ip/cidr/{self._seg(cidr)}")
@@ -596,6 +664,94 @@ class Client:
     def cve_ip(self, ip_address: str) -> JSON:
         """Return CVE history for a given IP address."""
         return self._request("GET", f"/cve/ip/{self._seg(ip_address)}")
+
+    def cve_report(
+        self, *, period: str | None = None, limit: int | str | None = None
+    ) -> JSON:
+        """Return the monthly CVE Exploitation Report. Counts against limits.
+
+        Args:
+            period: Report month as ``YYYY-MM``. Omit for the newest report.
+            limit: Maximum number of rows in ``cves``: ``"all"``, an ``int``
+                from 1 to 99999, or a string of 1-5 decimal digits. Omit for
+                every row, which is a large response.
+
+        Returns:
+            The report object, or an empty list when that month has no report.
+            ``available_months`` on a report lists the valid ``period`` values.
+
+        Raises:
+            ValueError: If ``period`` or ``limit`` is malformed.
+        """
+        validated = {
+            "period": _validate_period(period),
+            "limit": _validate_limit(limit),
+        }
+        params = {key: value for key, value in validated.items() if value is not None}
+        return self._request("GET", "/cve-report", params=params)
+
+    # -- domains ----------------------------------------------------------
+
+    def domains(self) -> JSON:
+        """Return every domain extracted from honeypot traffic (beta)."""
+        return self._request("GET", "/domains")
+
+    def domains_index(self) -> JSON:
+        """Return the domains with first/last seen, services and counts (beta)."""
+        return self._request("GET", "/domains/index")
+
+    def domains_root_domains(self) -> JSON:
+        """Return the unique root domains seen in honeypot traffic (beta)."""
+        return self._request("GET", "/domains/root-domains")
+
+    def domain(self, domain: str) -> JSON:
+        """Return the daily activity history of one domain (beta).
+
+        Raises:
+            ValueError: If ``domain`` is not a domain name.
+        """
+        return self._request("GET", f"/domains/{_validate_domain(domain)}")
+
+    # -- captured files ---------------------------------------------------
+
+    def captured_files(self) -> JSON:
+        """Return a summary of the files attackers delivered to the sensors.
+
+        Metadata only: file contents are never returned. File names, usernames
+        and URLs were chosen by attackers, so treat them as untrusted text and
+        do not open the URLs.
+        """
+        return self._request("GET", "/captured-files")
+
+    def captured_files_daily(self, day: str) -> JSON:
+        """Return the files captured on one UTC day, at most 5,000 listed.
+
+        Args:
+            day: The day as ``YYYY-MM-DD``.
+
+        Returns an empty list when nothing was captured. See
+        :meth:`captured_files` for how to treat the data.
+
+        Raises:
+            ValueError: If ``day`` is not a real date in that form.
+        """
+        return self._request("GET", f"/captured-files/daily/{_validate_day(day)}")
+
+    def captured_files_sample(self, sha256: str) -> JSON:
+        """Return what HoneyDB knows about one captured file.
+
+        Args:
+            sha256: The file's SHA-256, in either letter case.
+
+        Returns an empty list when HoneyDB has not seen the file. See
+        :meth:`captured_files` for how to treat the data.
+
+        Raises:
+            ValueError: If ``sha256`` is not 64 hexadecimal characters.
+        """
+        return self._request(
+            "GET", f"/captured-files/sample/{_validate_sha256(sha256)}"
+        )
 
     # -- sensor data ------------------------------------------------------
 
