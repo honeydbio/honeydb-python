@@ -7,6 +7,7 @@ import pytest
 from honeydb import (
     ASN_RISK_SCANNERS,
     BAD_HOSTS_FORMATS,
+    BAD_HOSTS_TESTNET,
     IPINFO_SOURCES,
     Client,
     HoneyDBAuthError,
@@ -541,3 +542,75 @@ def test_bad_hosts_formats_exported_from_every_surface():
     assert honeydb.BAD_HOSTS_FORMATS is honeydb.api.client.BAD_HOSTS_FORMATS
     assert "BAD_HOSTS_FORMATS" in honeydb.__all__
     assert "BAD_HOSTS_FORMATS" in honeydb.api.client.__all__
+
+
+# -- bad hosts testnet -----------------------------------------------------
+
+
+def _bad_hosts_variants():
+    return [
+        ("/bad-hosts", lambda c, **kw: c.bad_hosts(**kw)),
+        ("/bad-hosts/mydata", lambda c, **kw: c.bad_hosts(mydata=True, **kw)),
+        ("/bad-hosts/ssh", lambda c, **kw: c.bad_hosts_by_service("ssh", **kw)),
+        (
+            "/bad-hosts/ssh/mydata",
+            lambda c, **kw: c.bad_hosts_by_service("ssh", mydata=True, **kw),
+        ),
+    ]
+
+
+@pytest.mark.parametrize("value", BAD_HOSTS_TESTNET)
+@pytest.mark.parametrize(("path", "call"), _bad_hosts_variants())
+def test_bad_hosts_testnet_is_sent(client, requests_mock, path, call, value):
+    m = requests_mock.get(f"{BASE}{path}", json=[{"remote_host": "192.0.2.1"}])
+    assert call(client, testnet=value) == [{"remote_host": "192.0.2.1"}]
+    assert m.last_request.path == f"/api{path}"
+    assert m.last_request.query == f"testnet={value}"
+
+
+@pytest.mark.parametrize("kwargs", [{}, {"testnet": None}])
+@pytest.mark.parametrize(("path", "call"), _bad_hosts_variants())
+def test_bad_hosts_testnet_not_given(client, requests_mock, path, call, kwargs):
+    m = requests_mock.get(f"{BASE}{path}", json=[])
+    call(client, **kwargs)
+    assert m.last_request.query == ""
+
+
+def test_bad_hosts_testnet_with_csv(client, requests_mock):
+    m = requests_mock.get(f"{BASE}/bad-hosts", text=CSV_BODY, headers=CSV_HEADERS)
+    assert client.bad_hosts(format="csv", testnet="include") == CSV_BODY
+    assert m.last_request.qs == {"format": ["csv"], "testnet": ["include"]}
+
+
+def test_bad_hosts_testnet_kept_when_format_is_ignored(client, requests_mock):
+    m = requests_mock.get(f"{BASE}/bad-hosts/mydata", json=[])
+    assert client.bad_hosts(mydata=True, format="csv", testnet="include") == []
+    assert m.last_request.query == "testnet=include"
+
+
+@pytest.mark.parametrize("value", ["only", "INCLUDE", "", 1, ["include"]])
+@pytest.mark.parametrize(("path", "call"), _bad_hosts_variants())
+def test_bad_hosts_invalid_testnet_makes_no_request(
+    client, requests_mock, path, call, value
+):
+    m = requests_mock.get(f"{BASE}{path}", json=[])
+    with pytest.raises(ValueError, match="Unknown testnet value"):
+        call(client, testnet=value)
+    assert not m.called
+
+
+def test_bad_hosts_testnet_is_keyword_only(client):
+    with pytest.raises(TypeError):
+        client.bad_hosts(False, None, "include")
+    with pytest.raises(TypeError):
+        client.bad_hosts_by_service("ssh", False, "include")
+
+
+def test_bad_hosts_testnet_exported_from_every_surface():
+    import honeydb
+    import honeydb.api.client
+
+    assert BAD_HOSTS_TESTNET == ("exclude", "include")
+    assert honeydb.BAD_HOSTS_TESTNET is honeydb.api.client.BAD_HOSTS_TESTNET
+    assert "BAD_HOSTS_TESTNET" in honeydb.__all__
+    assert "BAD_HOSTS_TESTNET" in honeydb.api.client.__all__

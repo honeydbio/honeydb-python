@@ -25,6 +25,7 @@ from honeydb.exceptions import (
 __all__ = [
     "ASN_RISK_SCANNERS",
     "BAD_HOSTS_FORMATS",
+    "BAD_HOSTS_TESTNET",
     "Client",
     "DATACENTER_PROVIDERS",
     "IPINFO_SOURCES",
@@ -35,6 +36,15 @@ __all__ = [
 BAD_HOSTS_FORMATS: tuple[str, ...] = (
     "json",
     "csv",
+)
+
+#: Values accepted by the ``testnet`` argument of the bad-hosts methods.
+#: ``exclude`` (the API's default) leaves out addresses in the RFC 5737
+#: documentation blocks (192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24);
+#: ``include`` keeps them.
+BAD_HOSTS_TESTNET: tuple[str, ...] = (
+    "exclude",
+    "include",
 )
 
 #: IP list sources supported by the ``/ipinfo/<source>`` endpoints.
@@ -167,6 +177,22 @@ def _validate_format(format: str | None) -> str | None:
             f"Unknown format {format!r}; expected one of {', '.join(BAD_HOSTS_FORMATS)}"
         )
     return format
+
+
+def _validate_testnet(testnet: str | None) -> str | None:
+    """Return ``testnet`` unchanged, or ``None``.
+
+    Raises:
+        ValueError: If ``testnet`` is not one of :data:`BAD_HOSTS_TESTNET`.
+    """
+    if testnet is None:
+        return None
+    if not isinstance(testnet, str) or testnet not in BAD_HOSTS_TESTNET:
+        raise ValueError(
+            f"Unknown testnet value {testnet!r}; "
+            f"expected one of {', '.join(BAD_HOSTS_TESTNET)}"
+        )
+    return testnet
 
 
 def _parse_retry_after(value: str | None) -> float | None:
@@ -388,7 +414,13 @@ class Client:
 
     # -- bad hosts --------------------------------------------------------
 
-    def bad_hosts(self, mydata: bool = False, *, format: str | None = None) -> JSON:
+    def bad_hosts(
+        self,
+        mydata: bool = False,
+        *,
+        format: str | None = None,
+        testnet: str | None = None,
+    ) -> JSON:
         """Return bad hosts seen in the last 24 hours.
 
         Args:
@@ -397,6 +429,10 @@ class Client:
                 :data:`BAD_HOSTS_FORMATS`. Ignored when ``mydata`` is ``True``:
                 the API serves own-sensor data as JSON only, so parsed JSON
                 is returned.
+            testnet: ``"exclude"`` (the API's default) leaves out addresses in
+                the RFC 5737 documentation blocks; ``"include"`` keeps them.
+                See :data:`BAD_HOSTS_TESTNET`. Applies to JSON and CSV, with
+                or without ``mydata``.
 
         Returns:
             The parsed JSON list by default. With ``format="csv"``, the CSV
@@ -404,16 +440,20 @@ class Client:
             ``remote_host,count,last_seen``) and not parsed.
 
         Raises:
-            ValueError: If ``format`` is not a supported value.
+            ValueError: If ``format`` or ``testnet`` is not a supported value.
             HoneyDBError: If CSV was requested and the response is not CSV.
         """
         format = _validate_format(format)
+        testnet = _validate_testnet(testnet)
+        params = {} if testnet is None else {"testnet": testnet}
         if format == "csv" and not mydata:
-            return self._request_csv("/bad-hosts", params={"format": "csv"})
+            return self._request_csv("/bad-hosts", params={"format": "csv", **params})
         path = "/bad-hosts/mydata" if mydata else "/bad-hosts"
-        return self._request("GET", path)
+        return self._request("GET", path, params=params)
 
-    def bad_hosts_by_service(self, service: str, mydata: bool = False) -> JSON:
+    def bad_hosts_by_service(
+        self, service: str, mydata: bool = False, *, testnet: str | None = None
+    ) -> JSON:
         """Return bad hosts for a given service (last 24 hours).
 
         This endpoint is JSON only.
@@ -421,11 +461,19 @@ class Client:
         Args:
             service: Service/protocol name to filter on.
             mydata: If ``True``, return only data from sensors you operate.
+            testnet: ``"exclude"`` (the API's default) leaves out addresses in
+                the RFC 5737 documentation blocks; ``"include"`` keeps them.
+                See :data:`BAD_HOSTS_TESTNET`.
+
+        Raises:
+            ValueError: If ``testnet`` is not a supported value.
         """
+        testnet = _validate_testnet(testnet)
         path = f"/bad-hosts/{self._seg(service)}"
         if mydata:
             path += "/mydata"
-        return self._request("GET", path)
+        params = {} if testnet is None else {"testnet": testnet}
+        return self._request("GET", path, params=params)
 
     # -- ip context -------------------------------------------------------
 

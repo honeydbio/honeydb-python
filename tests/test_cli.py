@@ -302,3 +302,47 @@ def test_closed_pipe_exits_quietly(capsys, monkeypatch, requests_mock):
     monkeypatch.setattr(cli, "emit", broken)
     assert run(["services"]) == 1
     assert capsys.readouterr().err == ""
+
+
+# -- bad-hosts --testnet ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("extra", "path"),
+    [
+        ([], "/api/bad-hosts"),
+        (["--mydata"], "/api/bad-hosts/mydata"),
+        (["--service", "ssh"], "/api/bad-hosts/ssh"),
+        (["--service", "ssh", "--mydata"], "/api/bad-hosts/ssh/mydata"),
+    ],
+)
+def test_bad_hosts_testnet_include(capsys, requests_mock, extra, path):
+    m = requests_mock.get(
+        f"https://honeydb.io{path}", json=[{"remote_host": "192.0.2.1"}]
+    )
+    assert run(["bad-hosts", "--testnet", "include", *extra]) == 0
+    assert json.loads(capsys.readouterr().out) == [{"remote_host": "192.0.2.1"}]
+    assert m.last_request.path == path
+    assert m.last_request.query == "testnet=include"
+
+
+def test_bad_hosts_testnet_with_csv(capfdbinary, requests_mock):
+    m = requests_mock.get(f"{BASE}/bad-hosts", text=CSV_BODY, headers=CSV_HEADERS)
+    assert run(["bad-hosts", "--format", "csv", "--testnet", "include"]) == 0
+    assert capfdbinary.readouterr().out == CSV_BODY.encode("utf-8")
+    assert m.last_request.qs == {"format": ["csv"], "testnet": ["include"]}
+
+
+def test_bad_hosts_invalid_testnet_exits_2(requests_mock):
+    m = requests_mock.get(f"{BASE}/bad-hosts", json=[])
+    with pytest.raises(SystemExit) as info:
+        run(["bad-hosts", "--testnet", "only"])
+    assert info.value.code == 2
+    assert not m.called
+
+
+def test_bad_hosts_help_lists_testnet(capsys):
+    with pytest.raises(SystemExit) as info:
+        cli.main(["bad-hosts", "--help"])
+    assert info.value.code == 0
+    assert "--testnet" in capsys.readouterr().out
