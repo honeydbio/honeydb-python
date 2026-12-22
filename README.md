@@ -47,6 +47,9 @@ honeydb bad-hosts
 # The same list as CSV, saved to a file
 honeydb bad-hosts --format csv > bad-hosts.csv
 
+# Keep the TEST-NET documentation addresses, which are left out by default
+honeydb bad-hosts --testnet include
+
 # Full context for an IP (pretty-printed)
 honeydb ip 8.8.8.8 --pretty
 
@@ -91,7 +94,7 @@ stderr with a non-zero exit code.
 
 | Command | Description |
 | --- | --- |
-| `bad-hosts [--service S] [--mydata] [--format json\|csv]` | Bad hosts (last 24h), optionally by service or as CSV. |
+| `bad-hosts [--service S] [--mydata] [--format json\|csv] [--testnet exclude\|include]` | Bad hosts (last 24h), optionally by service or as CSV. |
 | `ip <ip> [--geo\|--netinfo\|--threatinfo\|--scanner\|--history\|--cve]` | IP context, or a single view. |
 | `ip-cidr <cidr>` | All IP addresses within a network range. |
 | `asn <n> [--prefixes\|--risk]` | ASN organization info, its prefixes, or its risk history and known-scanner status. |
@@ -121,6 +124,11 @@ returns that scanner report, `exclude` and `include` return the ranking.
 `remote_host,count,last_seen`), byte for byte, as UTF-8 with `\n` line endings on
 every platform. `--pretty` has no effect on it. `--service` and `--mydata` requests
 are JSON only and ignore `--format`.
+
+By default the API leaves out addresses in the RFC 5737 documentation blocks (TEST-NET:
+`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), which cannot appear on the public
+internet. `bad-hosts --testnet include` keeps them. It works with `--service`,
+`--mydata` and `--format`.
 
 `datacenter` providers: `aws`, `azure`, `azure/china`, `azure/germany`, `azure/gov`,
 `cloudflare`, `gcp`, `ibm`, `oracle`.
@@ -171,6 +179,17 @@ with open("bad-hosts.csv", "w", encoding="utf-8", newline="") as handle:
   in total), and then raises `HoneyDBError` with `status_code` 503 and `retry_after`
   set. Pass a lower `retries` to `Client` to fail faster. A session you pass in
   yourself is not retried by the library.
+
+### TEST-NET addresses
+
+The API leaves out addresses in the RFC 5737 documentation blocks by default. Pass
+`testnet="include"` to `bad_hosts()` or `bad_hosts_by_service()` to keep them, for
+example to see test traffic sent to your own sensors:
+
+```python
+with Client("api_id", "api_key") as honeydb:
+    hosts = honeydb.bad_hosts(mydata=True, testnet="include")
+```
 
 ### Error handling
 
@@ -340,7 +359,8 @@ Both calls count against your monthly request limit.
 
 The `Client` exposes one method per endpoint, grouped below.
 
-- **Bad hosts:** `bad_hosts(mydata=False, *, format=None)`, `bad_hosts_by_service(service, mydata=False)`
+- **Bad hosts:** `bad_hosts(mydata=False, *, format=None, testnet=None)`,
+  `bad_hosts_by_service(service, mydata=False, *, testnet=None)`
 - **IP context:** `ip(ip)`, `ip_geo(ip)`, `ip_netinfo(ip)`, `ip_threatinfo(ip)`,
   `ip_internet_scanner(ip)`, `ip_history(ip)`, `ip_cve(ip)`, `ip_cidr(cidr)`
 - **ASN:** `asn(n)`, `asn_prefixes(n)`, `asn_risk(period=None, limit=None, scanners=None)`,

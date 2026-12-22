@@ -21,6 +21,7 @@ from honeydb import __version__
 from honeydb.api.client import (
     ASN_RISK_SCANNERS,
     BAD_HOSTS_FORMATS,
+    BAD_HOSTS_TESTNET,
     DATACENTER_PROVIDERS,
     IPINFO_SOURCES,
     Client,
@@ -62,8 +63,12 @@ def emit(data: Any, pretty: bool) -> None:
 
 def _cmd_bad_hosts(client: Client, args: argparse.Namespace) -> Any:
     if args.service:
-        return client.bad_hosts_by_service(args.service, mydata=args.mydata)
-    result = client.bad_hosts(mydata=args.mydata, format=args.format)
+        return client.bad_hosts_by_service(
+            args.service, mydata=args.mydata, testnet=args.testnet
+        )
+    result = client.bad_hosts(
+        mydata=args.mydata, format=args.format, testnet=args.testnet
+    )
     # The client returns JSON, not CSV text, when the API ignores the format.
     if args.format == "csv" and isinstance(result, str):
         return _RawText(result)
@@ -268,6 +273,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Response format (default: json). csv prints the CSV text as "
         "returned by the API; ignored with --service or --mydata, which "
         "always return JSON.",
+    )
+    p.add_argument(
+        "--testnet",
+        choices=BAD_HOSTS_TESTNET,
+        help="Addresses in the RFC 5737 documentation blocks (192.0.2.0/24, "
+        "198.51.100.0/24, 203.0.113.0/24): exclude leaves them out (the API's "
+        "default), include keeps them.",
     )
     p.set_defaults(func=_cmd_bad_hosts)
 
