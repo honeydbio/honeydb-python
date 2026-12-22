@@ -593,3 +593,79 @@ def test_bad_hosts_testnet_exported_from_every_surface():
     assert honeydb.BAD_HOSTS_TESTNET is honeydb.api.client.BAD_HOSTS_TESTNET
     assert "BAD_HOSTS_TESTNET" in honeydb.__all__
     assert "BAD_HOSTS_TESTNET" in honeydb.api.client.__all__
+
+
+# -- cve report, domains, captured files -----------------------------------
+
+SHA = "ab" * 32
+
+
+@pytest.mark.parametrize(
+    ("call", "path", "query"),
+    [
+        (lambda c: c.cve_report(), "/cve-report", {}),
+        (
+            lambda c: c.cve_report(period="2026-10", limit=5),
+            "/cve-report",
+            {"period": ["2026-10"], "limit": ["5"]},
+        ),
+        (lambda c: c.domains(), "/domains", {}),
+        (lambda c: c.domains_index(), "/domains/index", {}),
+        (lambda c: c.domains_root_domains(), "/domains/root-domains", {}),
+        (lambda c: c.domain("a-1.example.com"), "/domains/a-1.example.com", {}),
+        (lambda c: c.captured_files(), "/captured-files", {}),
+        (
+            lambda c: c.captured_files_daily("2026-12-13"),
+            "/captured-files/daily/2026-12-13",
+            {},
+        ),
+        (
+            lambda c: c.captured_files_sample(SHA.upper()),
+            f"/captured-files/sample/{SHA}",
+            {},
+        ),
+        (
+            lambda c: c.ip_captured_files("203.0.113.10"),
+            "/ip/203.0.113.10/captured-files",
+            {},
+        ),
+    ],
+)
+def test_new_endpoints_request(client, requests_mock, call, path, query):
+    m = requests_mock.get(f"{BASE}{path}", json=[])
+    assert call(client) == []
+    assert m.last_request.url.split("?")[0] == f"{BASE}{path}"
+    assert m.last_request.qs == query
+
+
+@pytest.mark.parametrize(
+    ("method", "values"),
+    [
+        (
+            "domain",
+            ["", "..", ".", "index", "root-domains", "a..b", "a/b.com", "-a.com"]
+            + ["a.com\n", "a b.com", "a.com?x=1", "a" * 64 + ".com", "ab." * 90, None],
+        ),
+        (
+            "captured_files_daily",
+            ["", "today", "2026-02-30", "2026-1-1", "20261213", "2026-12-13\n", None],
+        ),
+        ("captured_files_sample", ["", SHA[:-1], SHA + "a", "g" * 64, SHA + "\n", 1]),
+        (
+            "ip_captured_files",
+            ["", "1.2.3", "010.1.1.1", "999.1.1.1", "2001:db8::1", "1.2.3.4\n", 1],
+        ),
+    ],
+)
+def test_new_endpoints_reject_bad_input(client, requests_mock, method, values):
+    for value in values:
+        with pytest.raises(ValueError, match="Invalid"):
+            getattr(client, method)(value)
+    assert requests_mock.called is False
+
+
+@pytest.mark.parametrize("kwargs", [{"period": "2026-13"}, {"limit": 0}])
+def test_cve_report_rejects_bad_input(client, requests_mock, kwargs):
+    with pytest.raises(ValueError, match="Invalid"):
+        client.cve_report(**kwargs)
+    assert requests_mock.called is False
