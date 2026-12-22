@@ -8,7 +8,6 @@ from honeydb import (
     ASN_RISK_SCANNERS,
     BAD_HOSTS_FORMATS,
     BAD_HOSTS_TESTNET,
-    IPINFO_SOURCES,
     Client,
     HoneyDBAuthError,
     HoneyDBError,
@@ -101,40 +100,26 @@ def test_delete_monitors_body(client, requests_mock):
     assert m.last_request.json() == {"ids": [122, 123]}
 
 
-def test_ipinfo_source_valid(client, requests_mock):
-    m = requests_mock.get(f"{BASE}/ipinfo/tor/1.2.3.4", json={"tor": True})
-    client.ipinfo_source("tor", "1.2.3.4")
-    assert m.last_request.path == "/api/ipinfo/tor/1.2.3.4"
-
-
-def test_ipinfo_source_invalid(client):
-    with pytest.raises(ValueError, match="Unknown ipinfo source"):
-        client.ipinfo_source("nope", "1.2.3.4")
-
-
-def test_retired_threat_lists_not_in_ipinfo_sources():
-    assert "threatfox" not in IPINFO_SOURCES
-
-
-@pytest.mark.parametrize("source", ["threatfox", "url-haus", "url_haus"])
-def test_ipinfo_source_rejects_retired_lists(client, requests_mock, source):
-    with pytest.raises(ValueError, match="Unknown ipinfo source"):
-        client.ipinfo_source(source, "1.2.3.4")
-    assert requests_mock.called is False
-
-
-def test_retired_list_410_raises_honeydb_error(client, requests_mock):
-    """Retired lists answer 410; it surfaces as HoneyDBError, with no retries."""
-    body = (
-        "This threat list was retired on 2026-12-02; "
-        "its upstream feed is no longer available."
-    )
-    m = requests_mock.get(f"{BASE}/ipinfo/tor/1.2.3.4", status_code=410, text=body)
+def test_410_raises_honeydb_error_without_retries(client, requests_mock):
+    body = '{"error": {"code": "endpoint_deprecated"}}'
+    m = requests_mock.get(f"{BASE}/services", status_code=410, text=body)
     with pytest.raises(HoneyDBError) as excinfo:
-        client.ipinfo_source("tor", "1.2.3.4")
+        client.services()
     assert excinfo.value.status_code == 410
-    assert "retired on 2026-12-02" in excinfo.value.response
+    assert "endpoint_deprecated" in excinfo.value.response
     assert m.call_count == 1
+
+
+def test_retired_methods_are_gone():
+    import honeydb
+    import honeydb.api
+    import honeydb.api.client
+
+    assert [n for n in dir(Client) if n.startswith(("ipinfo", "netinfo"))] == []
+    assert hasattr(Client, "ip_netinfo")
+    for module in (honeydb, honeydb.api, honeydb.api.client):
+        assert not hasattr(module, "IPINFO_SOURCES")
+        assert "IPINFO_SOURCES" not in module.__all__
 
 
 def test_datacenter_subpath(client, requests_mock):
@@ -146,12 +131,6 @@ def test_datacenter_subpath(client, requests_mock):
 def test_datacenter_invalid(client):
     with pytest.raises(ValueError, match="Unknown datacenter provider"):
         client.datacenter("digitalocean")
-
-
-def test_netinfo_as_name(client, requests_mock):
-    m = requests_mock.get(f"{BASE}/netinfo/as-name/15169", json={"name": "GOOGLE"})
-    assert client.netinfo_as_name(15169) == {"name": "GOOGLE"}
-    assert m.last_request.path == "/api/netinfo/as-name/15169"
 
 
 # -- asn risk -------------------------------------------------------------

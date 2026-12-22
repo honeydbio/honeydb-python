@@ -159,29 +159,20 @@ def test_monitors_delete(requests_mock):
     assert m.last_request.json() == {"ids": [1, 2]}
 
 
-def test_ipinfo_source(requests_mock):
-    m = requests_mock.get(f"{BASE}/ipinfo/tor/1.2.3.4", json={})
-    run(["ipinfo", "1.2.3.4", "--source", "tor"])
-    assert m.last_request.path == "/api/ipinfo/tor/1.2.3.4"
-
-
-def test_ipinfo_rejects_retired_threatfox_source(requests_mock):
-    with pytest.raises(SystemExit) as excinfo:
-        run(["ipinfo", "1.2.3.4", "--source", "threatfox"])
-    assert excinfo.value.code == 2
-    assert requests_mock.called is False
-
-
 def test_datacenter(requests_mock):
     m = requests_mock.get(f"{BASE}/datacenter/aws", json=[])
     run(["datacenter", "aws"])
     assert m.last_request.path == "/api/datacenter/aws"
 
 
-def test_netinfo_lookup(requests_mock):
-    m = requests_mock.get(f"{BASE}/netinfo/lookup/1.2.3.4", json={})
-    run(["netinfo", "lookup", "1.2.3.4"])
-    assert m.last_request.path == "/api/netinfo/lookup/1.2.3.4"
+@pytest.mark.parametrize(
+    "argv", [["ipinfo", "1.2.3.4"], ["netinfo", "lookup", "1.2.3.4"]]
+)
+def test_retired_commands_exit_2(requests_mock, argv):
+    with pytest.raises(SystemExit) as excinfo:
+        run(argv)
+    assert excinfo.value.code == 2
+    assert requests_mock.called is False
 
 
 def test_sensor_data_count(requests_mock):

@@ -28,7 +28,6 @@ __all__ = [
     "BAD_HOSTS_TESTNET",
     "Client",
     "DATACENTER_PROVIDERS",
-    "IPINFO_SOURCES",
 ]
 
 #: Response formats accepted by :meth:`Client.bad_hosts`. ``csv`` is returned
@@ -45,18 +44,6 @@ BAD_HOSTS_FORMATS: tuple[str, ...] = (
 BAD_HOSTS_TESTNET: tuple[str, ...] = (
     "exclude",
     "include",
-)
-
-#: IP list sources supported by the ``/ipinfo/<source>`` endpoints.
-IPINFO_SOURCES: tuple[str, ...] = (
-    "bogon",
-    "tor",
-    "sansip",
-    "ciarmy",
-    "et-compromised",
-    "project-honeypot",
-    "pallebone",
-    "blocklist_net_ua",
 )
 
 #: Datacenter/cloud providers supported by the ``/datacenter/<provider>`` endpoint.
@@ -773,62 +760,6 @@ class Client:
     def internet_scanner_info(self, ip_address: str) -> JSON:
         """Return internet-scanner status plus details about the scanning entity."""
         return self._request("GET", f"/internet-scanner/info/{self._seg(ip_address)}")
-
-    # -- ipinfo -----------------------------------------------------------
-
-    def ipinfo(self, ip_address: str) -> JSON:
-        """Return whether an IP is present on any of the known IP lists."""
-        return self._request("GET", f"/ipinfo/{self._seg(ip_address)}")
-
-    def ipinfo_source(self, source: str, ip_address: str) -> JSON:
-        """Return whether an IP is present on a specific IP list.
-
-        Args:
-            source: One of :data:`IPINFO_SOURCES` (e.g. ``"tor"``, ``"bogon"``).
-            ip_address: The IP address to look up.
-
-        Raises:
-            ValueError: If ``source`` is not a recognized IP list.
-        """
-        if source not in IPINFO_SOURCES:
-            raise ValueError(
-                f"Unknown ipinfo source {source!r}; "
-                f"expected one of {', '.join(IPINFO_SOURCES)}"
-            )
-        return self._request(
-            "GET", f"/ipinfo/{self._seg(source)}/{self._seg(ip_address)}"
-        )
-
-    # -- netinfo ----------------------------------------------------------
-
-    def netinfo_lookup(self, ip_address: str) -> JSON:
-        """Return AS, network info and geolocation for an IP.
-
-        Counts against monthly limits.
-        """
-        return self._request("GET", f"/netinfo/lookup/{self._seg(ip_address)}")
-
-    def netinfo_network_addresses(self, cidr: str) -> JSON:
-        """Return all IP addresses within a network range.
-
-        Counts against monthly limits.
-        """
-        return self._request("GET", f"/netinfo/network-addresses/{self._seg(cidr)}")
-
-    def netinfo_prefixes(self, asn: int | str) -> JSON:
-        """Return all prefixes advertised for an AS network.
-
-        Counts against monthly limits.
-        """
-        return self._request("GET", f"/netinfo/prefixes/{self._seg(asn)}")
-
-    def netinfo_as_name(self, asn: int | str) -> JSON:
-        """Return the name of an AS network. Counts against monthly limits."""
-        return self._request("GET", f"/netinfo/as-name/{self._seg(asn)}")
-
-    def netinfo_geolocation(self, ip_address: str) -> JSON:
-        """Return geolocation information for an IP. Counts against monthly limits."""
-        return self._request("GET", f"/netinfo/geolocation/{self._seg(ip_address)}")
 
     # -- datacenter -------------------------------------------------------
 

@@ -23,7 +23,6 @@ from honeydb.api.client import (
     BAD_HOSTS_FORMATS,
     BAD_HOSTS_TESTNET,
     DATACENTER_PROVIDERS,
-    IPINFO_SOURCES,
     Client,
 )
 from honeydb.exceptions import HoneyDBError
@@ -177,23 +176,6 @@ def _cmd_internet_scanner(client: Client, args: argparse.Namespace) -> Any:
     if args.info:
         return client.internet_scanner_info(args.ip_address)
     return client.internet_scanner(args.ip_address)
-
-
-def _cmd_ipinfo(client: Client, args: argparse.Namespace) -> Any:
-    if args.source:
-        return client.ipinfo_source(args.source, args.ip_address)
-    return client.ipinfo(args.ip_address)
-
-
-def _cmd_netinfo(client: Client, args: argparse.Namespace) -> Any:
-    dispatch = {
-        "lookup": client.netinfo_lookup,
-        "network-addresses": client.netinfo_network_addresses,
-        "prefixes": client.netinfo_prefixes,
-        "as-name": client.netinfo_as_name,
-        "geolocation": client.netinfo_geolocation,
-    }
-    return dispatch[args.action](args.value)
 
 
 def _cmd_datacenter(client: Client, args: argparse.Namespace) -> Any:
@@ -444,32 +426,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--info", action="store_true", help="Include details about the scanner."
     )
     p.set_defaults(func=_cmd_internet_scanner)
-
-    # ipinfo
-    p = add("ipinfo", help="Check an IP against known IP lists.")
-    p.add_argument("ip_address", help="IP address to look up.")
-    p.add_argument(
-        "--source",
-        choices=IPINFO_SOURCES,
-        help="Check a single IP list instead of all.",
-    )
-    p.set_defaults(func=_cmd_ipinfo)
-
-    # netinfo
-    p = add("netinfo", help="Network info lookups (count against limits).")
-    p.add_argument(
-        "action",
-        choices=(
-            "lookup",
-            "network-addresses",
-            "prefixes",
-            "as-name",
-            "geolocation",
-        ),
-        help="Lookup type.",
-    )
-    p.add_argument("value", help="IP, CIDR or ASN depending on the lookup type.")
-    p.set_defaults(func=_cmd_netinfo)
 
     # datacenter
     p = add("datacenter", help="Get datacenter/cloud IP ranges.")
